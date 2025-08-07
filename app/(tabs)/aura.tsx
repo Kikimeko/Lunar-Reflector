@@ -46,12 +46,7 @@ export default function AuraScreen() {
   // Process upcoming influences to show only unique types with cumulative time
   const processUpcomingInfluences = () => {
     if (!upcomingInfluences || upcomingInfluences.length === 0) {
-      // Generate mock upcoming influences for demonstration
-      return [
-        { type: 'Generator', timeDisplay: '+6h' },
-        { type: 'Projector', timeDisplay: '+12h' },
-        { type: 'No Influence', timeDisplay: '+18h' }
-      ];
+      return [];
     }
     
     const uniqueInfluences = [];
@@ -80,30 +75,6 @@ export default function AuraScreen() {
       
       cumulativeHours += 6; // Each influence lasts 6 hours
       processedCount++;
-    }
-    
-    // If we still don't have 3 influences, pad with mock data
-    while (uniqueInfluences.length < 3) {
-      const mockTypes = ['Generator', 'Manifestor', 'Projector', 'No Influence'];
-      const remainingTypes = mockTypes.filter(type => !seenTypes.has(type));
-      
-      if (remainingTypes.length > 0) {
-        const mockType = remainingTypes[0];
-        const days = Math.floor(cumulativeHours / 24);
-        const hours = cumulativeHours % 24;
-        const timeDisplay = days > 0 
-          ? (hours > 0 ? `+${days}d ${hours}h` : `+${days}d`)
-          : `+${hours}h`;
-        
-        uniqueInfluences.push({
-          type: mockType,
-          timeDisplay
-        });
-        seenTypes.add(mockType);
-        cumulativeHours += 6;
-      } else {
-        break; // No more unique types available
-      }
     }
     
     return uniqueInfluences;
@@ -141,7 +112,7 @@ export default function AuraScreen() {
     activeCenters: centersForDisplay,
   } : {
     type: 'Loading...',
-    strength: 0,
+    strength: null,
     duration: 'Calculating...',
     activeCenters: centersForDisplay,
   };
@@ -210,21 +181,10 @@ export default function AuraScreen() {
             {influence?.isInfluenced && (
               <View style={styles.strengthContainer}>
                 <Text style={styles.strengthLabel}>Strength</Text>
-                <Text style={styles.strengthValue}>{currentInfluence.strength}%</Text>
+                <Text style={styles.strengthValue}>{currentInfluence.strength}</Text>
               </View>
             )}
           </View>
-          
-          {influence?.isInfluenced && (
-            <View style={styles.strengthBar}>
-              <View 
-                style={[
-                  styles.strengthFill,
-                  { width: `${currentInfluence.strength}%` }
-                ]} 
-              />
-            </View>
-          )}
           
           <Text style={styles.durationText}>
             {influence?.isInfluenced 
@@ -313,6 +273,11 @@ export default function AuraScreen() {
             energy of your environment and the people around you. The planetary transits 
             create temporary definition in your centers, giving you different energetic 
             experiences throughout your lunar cycle.
+          </Text>
+          <Text style={[styles.educationText, styles.educationNote]}>
+            Note: This app currently focuses on the fast-moving lunar transit to give you a
+            snapshot of your daily influences. Other planetary transits also create
+            longer-term conditioning fields that are important to observe.
           </Text>
           <TouchableOpacity style={styles.learnMoreButton}>
             <Text style={styles.learnMoreText}>Learn More About Reflector Aura</Text>
@@ -434,6 +399,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#4a5568',
     marginBottom: 15,
+  },
+  educationNote: {
+    fontStyle: 'italic',
+    color: '#718096',
+    marginTop: -10,
   },
   centersGrid: {
     flexDirection: 'row',

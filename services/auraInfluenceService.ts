@@ -3,7 +3,7 @@ import { LunarGateData, LunarGateService } from './lunarGateService';
 
 export interface AuraInfluence {
   type: 'Generator' | 'Manifestor' | 'Projector' | 'Reflector';
-  strength: number; // 0-100
+  strength: 'Subtle' | 'Moderate' | 'Strong' | 'Potent';
   duration: string; // "3 hours", "2 days 4 hours"
   activeCenters: string[];
   isInfluenced: boolean; // false when in pure Reflector state
@@ -20,6 +20,12 @@ export interface AuraInfluenceResponse {
 export class AuraInfluenceService {
   private static readonly CACHE_KEY = 'aura_influence_cache';
   private static readonly CACHE_DURATION = 30 * 60 * 1000; // 30 minutes
+
+  // A more realistic, but still mock, sequence of lunar transits.
+  // In a real app, this would come from a proper ephemeris calculation.
+  private static readonly MOCK_LUNAR_TRANSIT_SEQUENCE = [
+    41, 19, 13, 49, 30, 55, 37, 63, 22, 36, 25, 17, 21, 51, 42, 3, 27, 24, 2, 23, 8, 20, 16, 35, 45, 12, 15, 52, 39, 53, 62, 56, 31, 33, 7, 4, 29, 59, 40, 64, 47, 6, 46, 18, 48, 57, 32, 50, 28, 44, 1, 43, 14, 34, 9, 5, 26, 11, 10, 58, 38, 54, 61, 60
+  ];
 
   // Human Design gate-to-center mapping
   private static readonly GATE_CENTER_MAP: Record<number, string> = {
@@ -147,12 +153,10 @@ export class AuraInfluenceService {
     );
     
     // Step 4: Determine aura type based on center definitions
-    const auraType = this.determineAuraType(temporaryDefinedCenters);
+    const auraType = this.determineAuraType(temporaryDefinedCenters, completedChannels);
     
     // Step 5: Calculate influence strength
     const strength = this.calculateInfluenceStrength(
-      userChart,
-      lunarGate,
       temporaryDefinedCenters,
       completedChannels
     );
@@ -235,7 +239,7 @@ export class AuraInfluenceService {
   /**
    * Determine aura type based on defined centers
    */
-  private static determineAuraType(definedCenters: string[]): 'Generator' | 'Manifestor' | 'Projector' | 'Reflector' {
+  private static determineAuraType(definedCenters: string[], completedChannels: string[]): 'Generator' | 'Manifestor' | 'Projector' | 'Reflector' {
     // No centers defined = pure Reflector state
     if (definedCenters.length === 0) {
       return 'Reflector';
@@ -246,13 +250,10 @@ export class AuraInfluenceService {
       return 'Generator';
     }
     
-    // Throat connected to motor center = Manifestor
+    // Throat connected to a motor center = Manifestor
     if (definedCenters.includes('throat')) {
-      const hasMotorConnection = this.MOTOR_CENTERS.some(motor => 
-        definedCenters.includes(motor) && this.isThroatConnectedToMotor(definedCenters, motor)
-      );
-      
-      if (hasMotorConnection) {
+      const isConnected = this.isMotorConnectedToThroat(definedCenters, completedChannels);
+      if (isConnected) {
         return 'Manifestor';
       }
     }
@@ -262,50 +263,68 @@ export class AuraInfluenceService {
   }
 
   /**
-   * Check if throat is connected to a motor center
+   * Check if a motor center is connected to the throat via a path of defined channels.
    */
-  private static isThroatConnectedToMotor(definedCenters: string[], motorCenter: string): boolean {
-    // Simplified check - in real implementation, would verify actual channel connections
-    const throatMotorChannels = [
-      { throat: 'throat', motor: 'heart', channels: ['21-45'] },
-      { throat: 'throat', motor: 'solarPlexus', channels: ['12-22', '35-36'] },
-      { throat: 'throat', motor: 'sacral', channels: [] }, // No direct connection
-      { throat: 'throat', motor: 'root', channels: [] } // No direct connection
-    ];
-    
-    return definedCenters.includes('throat') && definedCenters.includes(motorCenter);
+  private static isMotorConnectedToThroat(definedCenters: string[], completedChannels: string[]): boolean {
+    const adjacent: Record<string, string[]> = {};
+    definedCenters.forEach(c => adjacent[c] = []);
+
+    completedChannels.forEach(channelKey => {
+      const channel = this.CHANNELS[channelKey];
+      if (channel) {
+        const [c1, c2] = channel.centers;
+        if (definedCenters.includes(c1) && definedCenters.includes(c2)) {
+          adjacent[c1].push(c2);
+          adjacent[c2].push(c1);
+        }
+      }
+    });
+
+    const motorsInChart = this.MOTOR_CENTERS.filter(m => definedCenters.includes(m));
+    if (motorsInChart.length === 0) {
+      return false;
+    }
+
+    // BFS to find a path from any motor to the throat
+    const queue = motorsInChart;
+    const visited = new Set(motorsInChart);
+
+    while (queue.length > 0) {
+      const currentCenter = queue.shift()!;
+
+      if (currentCenter === 'throat') {
+        return true;
+      }
+
+      for (const neighbor of adjacent[currentCenter]) {
+        if (!visited.has(neighbor)) {
+          visited.add(neighbor);
+          queue.push(neighbor);
+        }
+      }
+    }
+
+    return false;
   }
 
   /**
-   * Calculate influence strength (0-100)
+   * Calculate influence strength
    */
   private static calculateInfluenceStrength(
-    userChart: HumanDesignChart,
-    lunarGate: LunarGateData,
     temporaryDefinedCenters: string[],
     completedChannels: string[]
-  ): number {
-    let strength = 50; // Base strength
-    
-    // +10% for each temporarily defined center (max 5 additions = 50%)
-    const newCenters = temporaryDefinedCenters.filter(center => !userChart.centers[center as keyof typeof userChart.centers]);
-    strength += Math.min(newCenters.length * 10, 50);
-    
-    // +10% bonus if Sacral or Root center is activated
-    if (temporaryDefinedCenters.includes('sacral') || temporaryDefinedCenters.includes('root')) {
-      strength += 10;
-    }
-    
-    // +10% bonus if transit amplifies existing defined gate
-    if (userChart.gates.includes(lunarGate.gate)) {
-      strength += 10;
-    }
-    
-    // +5% for each completed channel
-    strength += completedChannels.length * 5;
-    
-    // Cap at 100%
-    return Math.min(strength, 100);
+  ): 'Subtle' | 'Moderate' | 'Strong' | 'Potent' {
+    // Since Reflectors have no defined centers, all defined centers are temporary
+    const newCenterCount = temporaryDefinedCenters.length;
+    const channelCount = completedChannels.length;
+
+    // A simple scoring system. Each channel is worth more than a single center.
+    const score = newCenterCount + (channelCount * 2);
+
+    if (score <= 1) return 'Subtle'; // e.g., 1 defined center, 0 channels
+    if (score <= 3) return 'Moderate'; // e.g., 1 channel (score 2), or 3 centers (score 3)
+    if (score <= 5) return 'Strong'; // e.g., 2 channels (score 4), or 1 channel + 3 centers (score 5)
+    return 'Potent'; // Anything more
   }
 
   /**
@@ -424,9 +443,18 @@ export class AuraInfluenceService {
         return influences;
       }
 
+      const currentGateIndex = this.MOCK_LUNAR_TRANSIT_SEQUENCE.indexOf(current.data.gate);
+      if (currentGateIndex === -1) {
+        // Fallback for safety, though the current gate should be in the sequence.
+        console.warn(`Current gate ${current.data.gate} not in mock transit sequence.`);
+        return [];
+      }
+
       // Calculate next 4 gate transits (approximately 24 hours)
       for (let i = 1; i <= 4; i++) {
-        const nextGate = (current.data.gate + i - 1) % 64 + 1;
+        const nextGateIndex = (currentGateIndex + i) % this.MOCK_LUNAR_TRANSIT_SEQUENCE.length;
+        const nextGate = this.MOCK_LUNAR_TRANSIT_SEQUENCE[nextGateIndex];
+
         const startTime = new Date(current.data.endTime);
         startTime.setHours(startTime.getHours() + (i - 1) * 6);
         
